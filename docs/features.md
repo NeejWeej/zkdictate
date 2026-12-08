@@ -93,7 +93,8 @@ recording.
 - **Only one recording or transcription runs at a time.** You cannot start the
   next recording while the previous one is transcribing.
 - **Ten minutes is the recording limit.** At that limit, the app stops recording
-  and discards the audio. It does not save a partial transcript.
+  and transcribes the captured audio automatically. Speech after the cutoff is
+  outside that recording. Release the key and start another dictation once ready.
 - **Close folder and file pickers before dictating.** The dictation key is ignored
   while one of those dialogs is open.
 - **If macOS interrupts keyboard monitoring, the recording is cancelled.** The app

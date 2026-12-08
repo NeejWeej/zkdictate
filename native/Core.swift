@@ -21,7 +21,8 @@ struct CaptureGate {
     }
     mutating func release(now: Double) -> Bool {
         guard recording else { return false }
-        let accepted = canFinish(now: now)
+        // The recorder caps the samples even when the cutoff event arrives late.
+        let accepted = canFinish(now: min(now, started + maximumHold))
         recording = false
         if accepted { ready = false }
         return accepted
