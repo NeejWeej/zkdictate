@@ -636,7 +636,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             do {
                 try recorder.start(); menuItem.button?.title = "● ZK"; show("Recording")
                 if settings.beep { NSSound.beep() }
-                recordingTimer = Timer.scheduledTimer(withTimeInterval: gate.maximumHold, repeats: false) { [weak self] _ in self?.cancelCapture(); self?.show("Recording reached 10-minute limit; discarded"); self?.updateControls() }
+                recordingTimer = Timer.scheduledTimer(withTimeInterval: gate.maximumHold, repeats: false) { [weak self] _ in
+                    guard let self, self.gate.recording else { return }
+                    self.finishCapture()
+                    if self.pendingID != nil { self.show("10-minute limit reached. Transcribing the recording.") }
+                    self.updateControls()
+                }
             } catch { gate.cancel(); show("Microphone error: \(error)") }
         } else if gate.recording {
             finishCapture()

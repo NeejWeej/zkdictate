@@ -74,6 +74,7 @@ class AppWorkerTests(unittest.TestCase):
 
     def test_parakeet_worker_reuses_model_and_applies_processors(self):
         core = types.ModuleType('mlx.core'); core.eval = Mock()
+        core.set_cache_limit = Mock()
         mlx = types.ModuleType('mlx'); mlx.core = core
         parakeet = types.ModuleType('parakeet_mlx'); parakeet.from_pretrained = Mock()
         audio = base64.b64encode(np.zeros(320, dtype='<f4')).decode()
@@ -93,6 +94,7 @@ class AppWorkerTests(unittest.TestCase):
         self.assertEqual([m['text'] for m in messages[2:]], ['hello, world'] * 2)
         self.assertEqual([m['id'] for m in messages[2:]], ['0', '1'])
         parakeet.from_pretrained.assert_called_once_with('/cached/parakeet')
+        core.set_cache_limit.assert_called_once_with(256 * 1024 * 1024)
         self.assertEqual(transcribe.call_count, 2)
 
     def test_cached_quantized_model_adapts_filename_without_network(self):

@@ -35,9 +35,11 @@ final class Recorder {
             if status == .error || error != nil { self.failed = true; return }
             if let channel = converted.floatChannelData?[0] {
                 let bytes = Int(converted.frameLength) * MemoryLayout<Float>.size
-                if self.samples.count + bytes <= self.maxBytes {
-                    self.samples.append(UnsafeBufferPointer(start: UnsafeRawPointer(channel).assumingMemoryBound(to: UInt8.self), count: bytes))
-                } else { self.failed = true }
+                // The main-thread cutoff timer can run after the last audio callback.
+                let remaining = self.maxBytes - self.samples.count
+                if remaining > 0 {
+                    self.samples.append(UnsafeBufferPointer(start: UnsafeRawPointer(channel).assumingMemoryBound(to: UInt8.self), count: min(bytes, remaining)))
+                }
             }
         }
         do { try engine.start(); self.engine = engine }
