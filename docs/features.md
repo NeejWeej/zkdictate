@@ -25,6 +25,7 @@ The **Model** menu offers:
 | Whisper Turbo | About 1.61 GB | Standard model with 16-bit floating-point weights. |
 | Whisper Turbo (8-bit, Default) | About 864 MB | Quantized version of the same model, with smaller weights. Speed and accuracy may differ. |
 | Parakeet v3 | About 2.5 GB | NVIDIA Parakeet TDT 0.6B v3, running through parakeet-mlx. Supports English and 24 other European languages. |
+| Parakeet v3 (8-bit) | About 909 MB | Same Parakeet model and languages with 8-bit linear and embedding layers. The app verifies the weights and configuration against pinned SHA-256 hashes. |
 
 The default is **Whisper Turbo (8-bit, Default)**. The app remembers the model you
 choose. To switch models, click **Stop Dictation**, choose a model, and start again.

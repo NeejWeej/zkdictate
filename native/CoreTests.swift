@@ -220,6 +220,9 @@ struct NativeTests {
         var quantized = AppSettings(); quantized.model = .whisper8bit
         let restored = try AppSettings.fromData(JSONEncoder().encode(quantized))
         expect(restored.model == .whisper8bit, "8-bit choice persists")
+        var smallParakeet = AppSettings(); smallParakeet.model = .parakeet8bit
+        let restoredSmall = try AppSettings.fromData(JSONEncoder().encode(smallParakeet))
+        expect(restoredSmall.model == .parakeet8bit, "8-bit Parakeet choice persists")
         var parakeet = AppSettings(); parakeet.model = .parakeet
         let restoredParakeet = try AppSettings.fromData(JSONEncoder().encode(parakeet))
         expect(restoredParakeet.model == .parakeet, "Parakeet choice persists")

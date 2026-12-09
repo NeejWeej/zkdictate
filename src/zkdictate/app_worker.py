@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,7 @@ except ImportError:
 MODELS = {
     'whisper': 'mlx-community/whisper-large-v3-turbo',
     'whisper-8bit': 'mlx-community/whisper-large-v3-turbo-8bit',
+    'parakeet-8bit': 'littoralai/parakeet-tdt-0.6b-v3-mlx-8bit',
     'parakeet': 'mlx-community/parakeet-tdt-0.6b-v3',
 }
 
@@ -30,7 +32,14 @@ MODELS = {
 MODEL_REVISIONS = {
     'whisper': 'a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb',
     'whisper-8bit': '62103fc276a35fdc76e318f314d8ff47987fba89',
+    'parakeet-8bit': 'f1d176ef1ba81b6f84a15a4db848bfa00c7c191f',
     'parakeet': 'ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15',
+}
+
+
+PARAKEET_8BIT_HASHES = {
+    'config.json': '31a0fba7be1f15b17e28d865501b96c767c6e329a5352090531838a225cc1d95',
+    'model.safetensors': '3b11b8e228a2c865721f17ce7d7800cc5232872a53c3ed8f5140c1e3bd1b3ab2',
 }
 
 
@@ -39,18 +48,26 @@ def model_path(name):
     """Use cached weights offline; adapt the newer filename without modifying them."""
     from huggingface_hub import snapshot_download
     from huggingface_hub.errors import LocalEntryNotFoundError
-    repo = MODELS[name]
+    download = dict(repo_id=MODELS[name], revision=MODEL_REVISIONS[name])
+    parakeet = name in ('parakeet', 'parakeet-8bit')
+    if name == 'parakeet-8bit':
+        download['allow_patterns'] = list(PARAKEET_8BIT_HASHES)
     try:
-        snapshot = Path(snapshot_download(repo_id=repo, revision=MODEL_REVISIONS[name], local_files_only=True))
+        snapshot = Path(snapshot_download(local_files_only=True, **download))
         if not (snapshot / 'config.json').is_file() or not any(
             (snapshot / filename).is_file()
-            for filename in (('model.safetensors',) if name == 'parakeet' else
+            for filename in (('model.safetensors',) if parakeet else
                              ('model.safetensors', 'weights.safetensors', 'weights.npz'))
         ):
             raise LocalEntryNotFoundError('Incomplete cached model')
     except LocalEntryNotFoundError:
-        snapshot = Path(snapshot_download(repo_id=repo, revision=MODEL_REVISIONS[name]))
-    if name != 'parakeet' and (snapshot / 'model.safetensors').exists():
+        snapshot = Path(snapshot_download(**download))
+    if name == 'parakeet-8bit':
+        for filename, expected in PARAKEET_8BIT_HASHES.items():
+            with (snapshot / filename).open('rb') as source:
+                if hashlib.file_digest(source, 'sha256').hexdigest() != expected:
+                    raise ValueError(f'Parakeet 8-bit checksum mismatch for {filename}')
+    if not parakeet and (snapshot / 'model.safetensors').exists():
         # mlx-whisper 0.4.x expects weights.safetensors. Keep this view alive for
         # the whole session so ModelHolder reuses the same model on every request.
         with tempfile.TemporaryDirectory(prefix='zkdictate-model-') as directory:
@@ -117,6 +134,23 @@ def transcribe_parakeet(model, audio):
     return sentences_to_result(tokens_to_sentences(tokens)).text
 
 
+def load_parakeet_8bit(path):
+    import mlx.core as mx
+    import mlx.nn as nn
+    from parakeet_mlx.utils import from_config
+
+    folder = Path(path)
+    config = json.loads((folder / 'config.json').read_bytes())
+    model = from_config(config)
+    weights = mx.load(str(folder / 'model.safetensors'))
+    # Only packed layers have scales. Leave the decoder LSTM and convolutions dense.
+    nn.quantize(model, **config['quantization'],
+                class_predicate=lambda name, _: f'{name}.scales' in weights)
+    model.load_weights(list(weights.items()), strict=True)
+    model.set_dtype(mx.bfloat16)  # Cast floating parameters only, preserving packed integers.
+    return model
+
+
 def engine(model_name="whisper-8bit"):
     wire = sys.stdout
     def emit(value):
@@ -128,11 +162,11 @@ def engine(model_name="whisper-8bit"):
             import importlib
             import mlx.core as mx
             path = resources.enter_context(model_path(model_name))
-            if model_name == 'parakeet':
+            if model_name in ('parakeet', 'parakeet-8bit'):
                 from parakeet_mlx import from_pretrained
                 # Keep some reusable buffers without retaining a long clip's full working set.
                 mx.set_cache_limit(256 * 1024 * 1024)
-                model = from_pretrained(path)
+                model = load_parakeet_8bit(path) if model_name == 'parakeet-8bit' else from_pretrained(path)
                 transcribe = lambda audio: transcribe_parakeet(model, audio)
             else:
                 import mlx_whisper

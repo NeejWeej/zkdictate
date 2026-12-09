@@ -4,11 +4,13 @@ enum TranscriptionModel: String, Codable, CaseIterable {
     case whisper = "whisper"
     case whisper8bit = "whisper-8bit"
     case parakeet = "parakeet"
+    case parakeet8bit = "parakeet-8bit"
     var title: String {
         switch self {
         case .whisper: return "Whisper Turbo"
         case .whisper8bit: return "Whisper Turbo (8-bit, Default)"
         case .parakeet: return "Parakeet v3"
+        case .parakeet8bit: return "Parakeet v3 (8-bit)"
         }
     }
 }

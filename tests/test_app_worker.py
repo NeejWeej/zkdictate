@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import tempfile
 import base64
 import io
@@ -71,6 +72,29 @@ class AppWorkerTests(unittest.TestCase):
                     self.assertEqual(path, directory)
                     self.assertTrue((Path(path) / 'model.safetensors').is_file())
                 download.assert_called_once_with(repo_id='mlx-community/parakeet-tdt-0.6b-v3', revision='ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15', local_files_only=True)
+
+    def test_parakeet_8bit_download_is_limited_and_corrupt_cache_is_rejected(self):
+        from huggingface_hub.errors import LocalEntryNotFoundError
+        files = {'config.json': b'{}', 'model.safetensors': b'packed weights'}
+        hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+        with tempfile.TemporaryDirectory() as directory:
+            for name, data in files.items():
+                (Path(directory) / name).write_bytes(data)
+            with patch.dict('zkdictate.app_worker.PARAKEET_8BIT_HASHES', hashes), patch(
+                'huggingface_hub.snapshot_download', side_effect=[
+                    LocalEntryNotFoundError('missing'), directory, directory,
+                ]
+            ) as download:
+                with model_path('parakeet-8bit') as path:
+                    self.assertEqual(path, directory)
+                fetch = download.call_args.kwargs
+                self.assertEqual(set(fetch['allow_patterns']), files.keys())
+                self.assertEqual(fetch['revision'], 'f1d176ef1ba81b6f84a15a4db848bfa00c7c191f')
+                self.assertEqual(fetch['repo_id'], 'littoralai/parakeet-tdt-0.6b-v3-mlx-8bit')
+                (Path(directory) / 'model.safetensors').write_bytes(b'corrupt')
+                with self.assertRaisesRegex(ValueError, 'checksum mismatch for model.safetensors'):
+                    with model_path('parakeet-8bit'):
+                        self.fail('corrupt weights accepted')
 
     def test_parakeet_worker_reuses_model_and_applies_processors(self):
         core = types.ModuleType('mlx.core'); core.eval = Mock()
