@@ -130,6 +130,8 @@ def engine(model_name="whisper-8bit"):
             path = resources.enter_context(model_path(model_name))
             if model_name == 'parakeet':
                 from parakeet_mlx import from_pretrained
+                # Keep some reusable buffers without retaining a long clip's full working set.
+                mx.set_cache_limit(256 * 1024 * 1024)
                 model = from_pretrained(path)
                 transcribe = lambda audio: transcribe_parakeet(model, audio)
             else:

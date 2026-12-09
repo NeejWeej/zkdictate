@@ -96,7 +96,8 @@ struct NativeTests {
         expect(!gate.release(now: 12), "disconnect invalidates unfinished recording")
         gate.approved = true
         expect(gate.press(now: 20), "start duration-cap test")
-        expect(!gate.release(now: 621), "long recording limit enforced")
+        expect(gate.release(now: 621), "late cutoff still submits the capped audio")
+        expect(!gate.release(now: 622), "key release after automatic finish cannot submit twice")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let first = try NoteOutput.save("first", folder: folder)
