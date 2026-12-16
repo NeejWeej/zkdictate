@@ -36,14 +36,37 @@ def install_app(source: Path, app_dir: Path) -> Path:
     return target
 
 
+def check_permissions_survive(source: Path, target: Path) -> None:
+    """Refuse a build that macOS would not treat as the installed app.
+
+    macOS ties each permission grant to the signing requirement of the app. An
+    ad-hoc build's requirement is its own hash, which no rebuild can satisfy,
+    so only certificate-signed installs are checked.
+    """
+    shown = subprocess.run(['codesign', '-d', '-r-', str(target)], check=True, capture_output=True, text=True)
+    prefix = 'designated => '
+    for line in shown.stdout.splitlines():
+        if line.startswith(prefix):
+            matches = subprocess.run(['codesign', '--verify', f'-R={line[len(prefix):]}', str(source)], capture_output=True)
+            if matches.returncode:
+                raise RuntimeError(
+                    'This build is signed differently from the installed app, so macOS would drop its permissions. '
+                    'Rebuild with the same certificate (ZKDICTATE_SIGN_IDENTITY), or pass --allow-permission-reset.')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--no-open', action='store_true')
     parser.add_argument('--app-dir', type=Path, default=Path.home() / 'Applications')
     parser.add_argument('--bin-dir', type=Path, default=Path.home() / '.local/bin')
+    parser.add_argument('--allow-permission-reset', action='store_true')
     args = parser.parse_args()
+    source = ROOT / 'build/ZK Dictate.app'
     try:
-        target = install_app(ROOT / 'build/ZK Dictate.app', args.app_dir)
+        installed = args.app_dir / source.name
+        if installed.exists() and not args.allow_permission_reset:
+            check_permissions_survive(source, installed)
+        target = install_app(source, args.app_dir)
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         parser.exit(1, f'Installation stopped: {exc}\n')
     args.bin_dir.mkdir(parents=True, exist_ok=True)

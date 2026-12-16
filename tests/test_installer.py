@@ -11,6 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('install_app', ROOT / 'scripts/install_app.py')
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
+build_spec = importlib.util.spec_from_file_location('build_app', ROOT / 'scripts/build_app.py')
+builder = importlib.util.module_from_spec(build_spec)
+build_spec.loader.exec_module(builder)
 
 
 class InstallerTests(unittest.TestCase):
@@ -49,6 +52,27 @@ class InstallerTests(unittest.TestCase):
             backup = list(target.parent.glob('*.backup'))
             self.assertEqual(len(backup), 1)
             self.assertEqual((backup[0] / 'previous').read_text(), 'keep')
+
+    def test_build_signs_with_the_local_certificate_when_present(self):
+        cases = {'  1) 9949 "ZK Dictate Local" (CSSMERR_TP_NOT_TRUSTED)\n': 'ZK Dictate Local', '     0 identities found\n': '-'}
+        for listing, identity in cases.items():
+            with patch.object(builder.subprocess, 'check_output', return_value=listing):
+                self.assertEqual(builder.default_identity(), identity)
+
+    def test_build_that_would_lose_permissions_is_refused(self):
+        certificate = 'designated => identifier "x" and certificate leaf = H"ab"\n'
+        ad_hoc = '# designated => cdhash H"ab"\n'
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp)
+            # installed requirement, codesign's verdict on the new build, refused
+            for requirement, verdict, refused in [(certificate, 3, True), (certificate, 0, False), (ad_hoc, 3, False)]:
+                results = [subprocess.CompletedProcess([], 0, requirement), subprocess.CompletedProcess([], verdict)]
+                with patch.object(installer.subprocess, 'run', side_effect=results):
+                    if refused:
+                        with self.assertRaisesRegex(RuntimeError, 'permissions'):
+                            installer.check_permissions_survive(Path('/new.app'), target)
+                    else:
+                        installer.check_permissions_survive(Path('/new.app'), target)
 
     def test_setup_uses_available_tools_and_clears_foreign_environment(self):
         with tempfile.TemporaryDirectory() as temp:

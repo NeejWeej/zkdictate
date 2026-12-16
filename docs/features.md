@@ -325,10 +325,13 @@ models on disk for reuse. A small local diagnostic file contains permission
 status, the app path, process ID, and check time. It contains no recordings or
 transcripts.
 
-Microphone and Input Monitoring approvals apply to the app. Rebuilding a locally
-signed app can require reapproval even at the same path. If Input Monitoring looks
-enabled but the hotkey fails after an update, remove the old entry, add
-`~/Applications/ZK Dictate.app` again, and restart the app.
+macOS ties Microphone, Input Monitoring, and Accessibility approvals to the app’s
+code signature. An ad-hoc build gets a new signature every time, so its approvals
+do not survive a rebuild, even though Settings may still show them enabled. Builds
+signed with the same certificate keep them. The build uses a keychain certificate
+named `ZK Dictate Local` when present, and the installer refuses to replace a
+certificate-signed app with a build that does not match it unless you pass
+`--allow-permission-reset`.
 
 The installed app currently uses the downloaded source folder's Python environment.
 Keep that folder in place. A portable, standalone app download is not yet provided.

@@ -57,11 +57,13 @@ or read the complete [feature guide](docs/features.md).
 
 ## Troubleshooting
 
-- **Hotkey permission looks enabled but doesn’t work after an update:** remove ZK Dictate
-  from Input Monitoring, add `~/Applications/ZK Dictate.app` again, and restart it.
-  Each ad-hoc build has a new identity. To keep permissions across rebuilds, sign
-  with a code-signing certificate from your keychain (a self-signed one works):
-  `ZKDICTATE_SIGN_IDENTITY="ZK Dictate Local" bash install.sh`.
+- **Permissions look enabled but don’t work after an update:** the new build is
+  signed differently from the old one. Remove ZK Dictate from the affected list in
+  Privacy & Security, add `~/Applications/ZK Dictate.app` again, and restart it.
+  To keep permissions across rebuilds, create a self-signed code-signing
+  certificate named `ZK Dictate Local` in Keychain Access. Builds use it
+  automatically; set `ZKDICTATE_SIGN_IDENTITY` to use another. The installer
+  stops if a build would lose the installed app’s permissions.
 - **A recording is discarded:** hold the dictation key for at least 1.5 seconds
   without pressing other keys.
 - **Transcription fails:** click **Retry Transcription**. Pending audio is kept in
